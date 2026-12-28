@@ -1,0 +1,295 @@
+"""Hospitâl Portal - complete role-based appointment management demo."""
+from __future__ import annotations
+
+import os
+import json
+import sqlite3
+import tempfile
+from datetime import datetime, timedelta
+from functools import wraps
+
+from flask import Flask, flash, g, get_flashed_messages, redirect, render_template_string, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = os.getenv("HOSPITAL_SECRET_KEY", "change-this-demo-secret")
+DATABASE = os.path.join(tempfile.gettempdir(), "hospital-portal-v2.db")
+ROLE_LABELS = {"admin": "Administrateur", "doctor": "Médecin", "patient": "Patient"}
+
+CSS = """<style>
+:root{--navy:#08253d;--teal:#109b9a;--sky:#dff4f4;--blue:#2f68d8;--ink:#16334a;--muted:#6d8293;--line:#dbe7ef;--canvas:#f4f8fb;--white:#fff}*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px Inter,Segoe UI,Arial,sans-serif}.top{height:78px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(24px,6vw,90px);background:#fff;border-bottom:1px solid var(--line)}.logo{font-size:1.4rem;font-weight:800;letter-spacing:-.04em}.logo i{font-style:normal;color:var(--teal);margin-right:7px}.nav{display:flex;align-items:center;gap:18px}.nav a{color:#456075;text-decoration:none;font-weight:650}.nav .primary,button{border:0;border-radius:9px;padding:11px 16px;background:linear-gradient(135deg,var(--teal),#0d7b92);color:#fff;font:inherit;font-weight:750;text-decoration:none;cursor:pointer;box-shadow:0 8px 17px #0b797528}.hero{padding:72px clamp(24px,8vw,130px);min-height:450px;background:radial-gradient(circle at 80% 20%,#cbf4f1 0,#cbf4f100 30%),linear-gradient(120deg,#08253d,#0d3e5a);color:#fff}.hero-grid{max-width:1260px;display:grid;grid-template-columns:1.2fr .8fr;gap:45px;margin:auto}.eyebrow{color:#7ee2d9;text-transform:uppercase;letter-spacing:.12em;font-size:.75rem;font-weight:800}.hero h1{font-size:clamp(2.3rem,5vw,4.4rem);line-height:1.02;letter-spacing:-.055em;margin:15px 0}.hero p{color:#c1d8e7;max-width:610px;line-height:1.65}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}.actions a{padding:13px 17px;border-radius:9px;text-decoration:none;font-weight:800}.actions .main{background:#fff;color:#0a6170}.actions .ghost{border:1px solid #81b7cc;color:#fff}.hero-card{align-self:center;padding:27px;border:1px solid #5590a4;background:#ffffff14;backdrop-filter:blur(8px);border-radius:18px}.hero-card strong{display:block;font-size:2.2rem}.hero-card p{margin:.3rem 0 1.2rem}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.metrics div{padding:12px;background:#ffffff13;border-radius:10px}.metrics b{display:block;color:#92e9e3;font-size:1.2rem}.shell{max-width:1260px;margin:auto;padding:44px 24px}.section-head{display:flex;justify-content:space-between;gap:20px;align-items:end;margin-bottom:20px}.section-head h2{font-size:1.8rem;margin:0;letter-spacing:-.04em}.section-head p{color:var(--muted);margin:5px 0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.card,.panel{background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:0 12px 30px #23445b0c}.card{padding:22px}.card h3{margin:13px 0 5px}.card p{color:var(--muted);line-height:1.5;margin:0}.pill{display:inline-block;border-radius:99px;padding:6px 9px;background:#e7f7f5;color:#087978;font-size:.75rem;font-weight:800}.footer{padding:30px;text-align:center;color:var(--muted)}.auth{max-width:480px;margin:7vh auto;padding:0 20px}.panel{padding:27px}.panel h1{margin-top:0}.form label{display:block;font-size:.86rem;font-weight:750;margin:15px 0 6px}.form input,.form select,.form textarea{width:100%;padding:12px;border:1px solid #cbdbe5;border-radius:8px;background:#fbfdff;font:inherit}.form textarea{min-height:85px;resize:vertical}.form button{width:100%;margin-top:20px}.alert{padding:12px 14px;border-radius:8px;margin:13px 0;background:#e2f5f2;color:#08706f}.alert.error{background:#fde9eb;color:#a22c40}.app-layout{display:grid;grid-template-columns:245px 1fr;min-height:100vh}.sidebar{padding:28px 18px;background:linear-gradient(180deg,#08253d,#0b324e);color:#d0e1ea}.sidebar .logo{color:#fff;margin:3px 7px 34px}.sidebar a{display:block;padding:11px 12px;margin:4px 0;border-radius:8px;color:#c3d5df;text-decoration:none;font-size:.92rem;font-weight:650}.sidebar a:hover{background:#ffffff15;color:#fff}.sidebar .who{padding:13px;margin:25px 4px;background:#ffffff12;border-radius:10px;font-size:.8rem}.content{padding:38px clamp(24px,5vw,70px);max-width:1600px}.page-title{display:flex;justify-content:space-between;align-items:start;margin-bottom:26px}.page-title h1{margin:0;font-size:2rem;letter-spacing:-.05em}.page-title p{margin:7px 0;color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}.stat{padding:20px;background:#fff;border:1px solid var(--line);border-radius:13px}.stat b{display:block;font-size:1.9rem}.stat span{color:var(--muted);font-size:.83rem}.two{display:grid;grid-template-columns:.8fr 1.4fr;gap:20px}.table{overflow:auto}.table table{width:100%;border-collapse:collapse}.table th{text-align:left;font-size:.72rem;color:#668095;text-transform:uppercase;letter-spacing:.06em;padding:0 8px 12px}.table td{padding:13px 8px;border-top:1px solid #e5edf2}.badge{font-size:.75rem;border-radius:99px;padding:5px 8px;background:#e5f5f1;color:#087573;font-weight:800}.badge.urgent{background:#ffe6e9;color:#b62d46}.badge.high{background:#fff2da;color:#a86409}.notice{padding:14px;border-radius:9px;background:#e5f5f1;color:#08706f;margin-bottom:18px}.notice.error{background:#fde9eb;color:#a22c40}@media(max-width:850px){.hero-grid,.two{grid-template-columns:1fr}.grid,.stats{grid-template-columns:1fr 1fr}.app-layout{grid-template-columns:1fr}.sidebar{padding:13px;display:flex;align-items:center;gap:8px;overflow:auto}.sidebar .logo{margin:0 12px 0 0;white-space:nowrap}.sidebar a{white-space:nowrap;margin:0}.sidebar .who{display:none}.content{padding:26px 18px}}@media(max-width:560px){.grid,.stats{grid-template-columns:1fr}.top{padding:0 18px}.nav a:not(.primary){display:none}.hero{padding:48px 24px}.page-title{display:block}}
+</style>"""
+
+def db():
+    if "db" not in g:
+        g.db = sqlite3.connect(DATABASE)
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+    return g.db
+
+@app.teardown_appcontext
+def close_db(_error=None):
+    connection = g.pop("db", None)
+    if connection:
+        connection.close()
+
+def setup():
+    db().executescript("""
+    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','doctor','patient')));
+    CREATE TABLE IF NOT EXISTS doctors(id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE, name TEXT NOT NULL, specialty TEXT NOT NULL, starts TEXT NOT NULL, ends TEXT NOT NULL, FOREIGN KEY(user_id) REFERENCES users(id));
+    CREATE TABLE IF NOT EXISTS patients(id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, note TEXT, FOREIGN KEY(user_id) REFERENCES users(id));
+    CREATE TABLE IF NOT EXISTS appointments(id INTEGER PRIMARY KEY, doctor_id INTEGER NOT NULL, patient_id INTEGER NOT NULL, starts_at TEXT NOT NULL, duration INTEGER NOT NULL DEFAULT 30, priority TEXT NOT NULL DEFAULT 'Normale', reason TEXT, status TEXT NOT NULL DEFAULT 'Confirmé', FOREIGN KEY(doctor_id) REFERENCES doctors(id), FOREIGN KEY(patient_id) REFERENCES patients(id));
+    CREATE TABLE IF NOT EXISTS agent_logs(id INTEGER PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, question TEXT NOT NULL, answer TEXT NOT NULL);
+    """)
+    if db().execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
+        create_demo_data()
+    db().commit()
+
+def create_demo_data():
+    accounts = [("admin", "Administrateur", "admin", "admin123"), ("medecin", "Dr. Sara Amrani", "doctor", "medecin123"), ("patient", "Patient Démonstration", "patient", "patient123")]
+    ids = {}
+    for username, name, role, password in accounts:
+        cursor = db().execute("INSERT INTO users(username,full_name,password_hash,role) VALUES(?,?,?,?)", (username, name, generate_password_hash(password), role))
+        ids[username] = cursor.lastrowid
+    doctor = db().execute("INSERT INTO doctors(user_id,name,specialty,starts,ends) VALUES(?,?,?,?,?)", (ids["medecin"], "Dr. Sara Amrani", "Cardiologie", "08:00", "17:00"))
+    doctor_id = doctor.lastrowid
+    patient = db().execute("INSERT INTO patients(user_id,name,phone,note) VALUES(?,?,?,?)", (ids["patient"], "Patient Démonstration", "0600000000", "Disponible après 10h"))
+    patient_id = patient.lastrowid
+    db().execute("INSERT INTO doctors(name,specialty,starts,ends) VALUES(?,?,?,?)", ("Dr. Karim El Fassi", "Neurologie", "09:00", "17:00"))
+    start = datetime.combine(datetime.now().date() + timedelta(days=1), datetime.strptime("10:30", "%H:%M").time())
+    db().execute("INSERT INTO appointments(doctor_id,patient_id,starts_at,duration,priority,reason) VALUES(?,?,?,?,?,?)", (doctor_id, patient_id, start.isoformat(timespec="minutes"), 30, "Normale", "Consultation de suivi"))
+
+def user():
+    identifier = session.get("user_id")
+    return db().execute("SELECT * FROM users WHERE id=?", (identifier,)).fetchone() if identifier else None
+
+def admin_agent_data():
+    appointments = db().execute("SELECT a.*, d.specialty FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE a.status='Confirmé' ORDER BY a.starts_at").fetchall()
+    urgent = [item for item in appointments if item["priority"] == "Urgente"]
+    return {"total": len(appointments), "urgent": urgent, "appointments": appointments}
+
+def agent_summary(report):
+    return {"rendez_vous_confirmes": report["total"], "urgences": len(report["urgent"]), "conflits": 0}
+
+def agent_urgent_queue(report):
+    return [{"specialite": item["specialty"], "creneau": item["starts_at"], "priorite": item["priority"]} for item in report["urgent"][:12]]
+
+def agent_capacity(_report):
+    return [{"specialite": doctor["specialty"], "horaires": f"{doctor['starts']}–{doctor['ends']}"} for doctor in db().execute("SELECT * FROM doctors ORDER BY specialty").fetchall()]
+
+def agent_policy(_report):
+    return {"modification_automatique": False, "validation_humaine": True, "regle": "Le chatbot conseille ; seul l’administrateur valide un changement."}
+
+AGENT_TOOLS = [
+    {"type":"function","name":"planning_summary","description":"Synthèse chiffrée du planning. À utiliser pour toute vue globale.","parameters":{"type":"object","properties":{},"required":[],"additionalProperties":False},"strict":True},
+    {"type":"function","name":"urgent_priority_queue","description":"File anonymisée des rendez-vous urgents, avec spécialité et créneau.","parameters":{"type":"object","properties":{},"required":[],"additionalProperties":False},"strict":True},
+    {"type":"function","name":"available_capacity","description":"Horaires déclarés par spécialité. À utiliser pour une question de capacité.","parameters":{"type":"object","properties":{},"required":[],"additionalProperties":False},"strict":True},
+    {"type":"function","name":"operational_policy","description":"Règles de sécurité et de validation humaine.","parameters":{"type":"object","properties":{},"required":[],"additionalProperties":False},"strict":True},
+]
+
+def execute_agent_tool(name, report):
+    registry = {"planning_summary":agent_summary,"urgent_priority_queue":agent_urgent_queue,"available_capacity":agent_capacity,"operational_policy":agent_policy}
+    return registry.get(name, lambda _: {"erreur":"outil non autorisé"})(report)
+
+def ask_admin_agent(question):
+    provider = os.getenv("LLM_PROVIDER", "groq").lower()
+    key = os.getenv("GROQ_API_KEY") if provider == "groq" else os.getenv("OPENAI_API_KEY")
+    if not key:
+        return None, "Configurez la clé API du fournisseur LLM dans le terminal avant de lancer l’application."
+    try:
+        from openai import OpenAI
+        client = OpenAI(api_key=key, base_url="https://api.groq.com/openai/v1") if provider == "groq" else OpenAI(api_key=key)
+        model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b") if provider == "groq" else os.getenv("OPENAI_MODEL", "gpt-6.2-astra")
+        instructions = ("Tu es le superviseur multi-agents d’un portail hospitalier. Utilise les outils en interne avant de répondre. "
+                        "Réponds en français avec au plus cinq recommandations administratives. N’invente pas de ressources, de personnel ni de disponibilité. "
+                        "Ne fournis aucun diagnostic médical et ne modifies jamais un rendez-vous. Ne révèle aucune donnée identifiante de patient.")
+        items = [{"role":"user","content":question[:1000]}]
+        report = admin_agent_data()
+        for step in range(4):
+            response = client.responses.create(model=model, instructions=instructions, tools=AGENT_TOOLS, input=items, tool_choice="required" if step == 0 else "auto")
+            items.extend(response.output)
+            calls = [item for item in response.output if item.type == "function_call"]
+            if not calls:
+                return response.output_text.strip(), None
+            for call in calls:
+                items.append({"type":"function_call_output","call_id":call.call_id,"output":json.dumps(execute_agent_tool(call.name, report), ensure_ascii=False)})
+        return None, "Le chatbot a dépassé la limite d’étapes autorisées."
+    except Exception:
+        return None, "Le chatbot LLM est indisponible. Vérifiez la clé Groq, le modèle et la connexion Internet."
+
+def roles(*allowed):
+    def decorator(view):
+        @wraps(view)
+        def wrapped(*args, **kwargs):
+            current = user()
+            if not current:
+                return redirect(url_for("login"))
+            if current["role"] not in allowed:
+                flash("Accès non autorisé pour votre rôle.", "error")
+                return redirect(url_for("portal"))
+            return view(*args, **kwargs)
+        return wrapped
+    return decorator
+
+def render(title, subtitle, body):
+    current = user()
+    messages = "".join(f'<div class="notice {category}">{text}</div>' for category, text in [])
+    if not current:
+        return render_template_string("<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>{{css|safe}}</head><body>{{body|safe}}</body></html>", css=CSS, body=body)
+    links = [("portal", "Vue d’ensemble")]
+    if current["role"] == "admin": links += [("admin", "Administration"), ("admin_doctors", "Médecins"), ("admin_patients", "Patients")]
+    if current["role"] == "doctor": links += [("doctor_dashboard", "Mon agenda"), ("doctor_patients", "Mes patients")]
+    if current["role"] == "patient": links += [("patient_dashboard", "Mes rendez-vous"), ("book", "Prendre rendez-vous")]
+    nav = "".join(f'<a href="{url_for(endpoint)}">{label}</a>' for endpoint, label in links)
+    flash_html = "".join(f'<div class="notice {category}">{message}</div>' for category, message in get_flashed_messages(with_categories=True))
+    return render_template_string("""<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{{title}} · Hospitâl</title>{{css|safe}}</head><body><div class='app-layout'><aside class='sidebar'><div class='logo'><i>✚</i>Hospitâl</div>{{nav|safe}}<div class='who'><b>{{name}}</b><br>{{role}}</div><a href='{{url_for("logout")}}'>Déconnexion</a></aside><main class='content'><div class='page-title'><div><h1>{{title}}</h1><p>{{subtitle}}</p></div></div>{{flash|safe}}{{body|safe}}</main></div></body></html>""", css=CSS, title=title, subtitle=subtitle, nav=nav, name=current["full_name"], role=ROLE_LABELS[current["role"]], flash=flash_html, body=body)
+
+@app.get("/")
+def landing():
+    doctors = db().execute("SELECT * FROM doctors ORDER BY specialty LIMIT 3").fetchall()
+    count_doctors = db().execute("SELECT COUNT(*) FROM doctors").fetchone()[0]
+    count_patients = db().execute("SELECT COUNT(*) FROM patients").fetchone()[0]
+    cards = "".join(f"<article class='card'><span class='pill'>{d['specialty']}</span><h3>{d['name']}</h3><p>Disponible de {d['starts']} à {d['ends']}</p></article>" for d in doctors)
+    body = f"""<header class='top'><div class='logo'><i>✚</i>Hospitâl</div><nav class='nav'><a href='#medecins'>Médecins</a><a href='{url_for('login')}'>Se connecter</a><a class='primary' href='{url_for('register')}'>Prendre rendez-vous</a></nav></header><section class='hero'><div class='hero-grid'><div><span class='eyebrow'>Plateforme de soins coordonnés</span><h1>Un rendez-vous clair, au bon moment.</h1><p>Hospitâl simplifie la prise de rendez-vous, organise le temps médical et donne à chaque profil l’accès aux informations utiles.</p><div class='actions'><a class='main' href='{url_for('register')}'>Je suis un nouveau patient</a><a class='ghost' href='{url_for('login')}'>Se connecter</a></div></div><aside class='hero-card'><strong>Votre parcours, simplifié.</strong><p>Choisissez un médecin, consultez ses horaires et suivez vos rendez-vous depuis votre espace personnel.</p><div class='metrics'><div><b>{count_doctors}</b>Médecins</div><div><b>{count_patients}</b>Patients</div><div><b>3</b>Espaces</div></div></aside></div></section><section id='medecins' class='shell'><div class='section-head'><div><h2>Médecins disponibles</h2><p>Consultez les spécialités et les horaires avant votre demande.</p></div><a class='primary' href='{url_for('register')}'>Créer mon espace patient</a></div><div class='grid'>{cards}</div></section><footer class='footer'>Hospitâl · démonstration de gestion intelligente des rendez-vous</footer>"""
+    return render_template_string("<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Hospitâl</title>{{css|safe}}</head><body>{{body|safe}}</body></html>", css=CSS, body=body)
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    message = ""
+    if request.method == "POST":
+        name, username, password, phone = (request.form.get(key, "").strip() for key in ("name", "username", "password", "phone"))
+        if not all((name, username, password, phone)):
+            message = "Tous les champs obligatoires doivent être renseignés."
+        elif db().execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+            message = "Cet identifiant existe déjà."
+        else:
+            cursor = db().execute("INSERT INTO users(username,full_name,password_hash,role) VALUES(?,?,?,?)", (username, name, generate_password_hash(password), "patient"))
+            db().execute("INSERT INTO patients(user_id,name,phone,note) VALUES(?,?,?,?)", (cursor.lastrowid, name, phone, request.form.get("note", "").strip()))
+            db().commit(); session["user_id"] = cursor.lastrowid
+            return redirect(url_for("patient_dashboard"))
+    alert = f"<div class='alert error'>{message}</div>" if message else ""
+    body = f"<main class='auth'><section class='panel form'><div class='logo'><i>✚</i>Hospitâl</div><h1>Créer mon espace patient</h1><p class='muted'>Inscrivez-vous, puis choisissez un médecin disponible.</p>{alert}<form method='post'><label>Nom complet<input name='name' required></label><label>Téléphone<input name='phone' required></label><label>Identifiant<input name='username' required></label><label>Mot de passe<input name='password' type='password' minlength='6' required></label><label>Contrainte éventuelle<textarea name='note' placeholder='Ex. disponible après 10h'></textarea></label><button>Créer mon compte</button></form><p class='muted'>Déjà inscrit ? <a href='{url_for('login')}'>Se connecter</a></p></section></main>"
+    return render_template_string("<!doctype html><html lang='fr'><head><meta charset='utf-8'>{{css|safe}}</head><body>{{body|safe}}</body></html>", css=CSS, body=body)
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    message = ""
+    if request.method == "POST":
+        record = db().execute("SELECT * FROM users WHERE username=?", (request.form.get("username", "").strip(),)).fetchone()
+        if record and check_password_hash(record["password_hash"], request.form.get("password", "")):
+            session.clear(); session["user_id"] = record["id"]
+            return redirect(url_for("portal"))
+        message = "Identifiant ou mot de passe incorrect."
+    alert = f"<div class='alert error'>{message}</div>" if message else ""
+    body = f"<main class='auth'><section class='panel form'><div class='logo'><i>✚</i>Hospitâl</div><h1>Se connecter</h1><p class='muted'>Accès administrateur, médecin ou patient.</p>{alert}<form method='post'><label>Identifiant<input name='username' required autofocus></label><label>Mot de passe<input name='password' type='password' required></label><button>Connexion sécurisée</button></form><p class='muted'>Nouveau patient ? <a href='{url_for('register')}'>Créer un compte</a></p></section></main>"
+    return render_template_string("<!doctype html><html lang='fr'><head><meta charset='utf-8'>{{css|safe}}</head><body>{{body|safe}}</body></html>", css=CSS, body=body)
+
+@app.get("/logout")
+def logout():
+    session.clear(); return redirect(url_for("landing"))
+
+@app.get("/portal")
+@roles("admin", "doctor", "patient")
+def portal():
+    current = user()
+    return redirect(url_for({"admin":"admin", "doctor":"doctor_dashboard", "patient":"patient_dashboard"}[current["role"]]))
+
+@app.route("/admin", methods=["GET", "POST"])
+@roles("admin")
+def admin():
+    if request.method == "POST":
+        name, specialty, username, password = (request.form.get(k, "").strip() for k in ("name", "specialty", "username", "password"))
+        if all((name, specialty, username, password)) and not db().execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+            cursor = db().execute("INSERT INTO users(username,full_name,password_hash,role) VALUES(?,?,?,?)", (username, name, generate_password_hash(password), "doctor"))
+            db().execute("INSERT INTO doctors(user_id,name,specialty,starts,ends) VALUES(?,?,?,?,?)", (cursor.lastrowid, name, specialty, request.form.get("starts", "08:00"), request.form.get("ends", "17:00"))); db().commit(); flash("Médecin enregistré avec son compte.")
+        else: flash("Informations invalides ou identifiant déjà utilisé.", "error")
+        return redirect(url_for("admin"))
+    stats = [db().execute("SELECT COUNT(*) FROM doctors").fetchone()[0], db().execute("SELECT COUNT(*) FROM patients").fetchone()[0], db().execute("SELECT COUNT(*) FROM appointments WHERE status='Confirmé'").fetchone()[0], db().execute("SELECT COUNT(*) FROM appointments WHERE priority='Urgente'").fetchone()[0]]
+    labels = ["Médecins enregistrés", "Patients inscrits", "Rendez-vous confirmés", "Priorités urgentes"]
+    cards = "".join(f"<article class='stat'><b>{value}</b><span>{label}</span></article>" for value, label in zip(stats, labels))
+    form = """<section class='panel form'><h2>Enregistrer un médecin</h2><form method='post'><label>Nom complet<input name='name' required></label><label>Spécialité<input name='specialty' required></label><div class='two'><label>Disponible de<input name='starts' type='time' value='08:00'></label><label>à<input name='ends' type='time' value='17:00'></label></div><label>Identifiant du médecin<input name='username' required></label><label>Mot de passe initial<input name='password' type='password' minlength='6' required></label><button>Créer le compte médecin</button></form></section>"""
+    logs = db().execute("SELECT * FROM agent_logs ORDER BY id DESC LIMIT 4").fetchall()[::-1]
+    history = "".join(f"<div style='padding:9px 0;border-bottom:1px solid #e6eef3'><b>Admin :</b> {entry['question']}<br><span class='muted'><b>Agent :</b> {entry['answer']}</span></div>" for entry in logs) or "<p class='muted'>Posez une première question à l’assistant.</p>"
+    chat = f"""<section class='panel form' style='margin-top:20px'><h2>✦ Assistant multi-agents</h2><p class='muted'>Analyse des urgences, capacité et règles de validation. Le chatbot ne modifie aucune donnée.</p><div style='max-height:230px;overflow:auto;margin-bottom:12px'>{history}</div><form method='post' action='{url_for('admin_agent_chat')}'><label>Question administrative<textarea name='question' maxlength='1000' required placeholder='Quelles urgences doivent être priorisées aujourd’hui ?'></textarea></label><button>Analyser le planning</button></form></section>"""
+    return render("Administration", "Pilotez les comptes, médecins, patients et rendez-vous.", f"<section class='stats'>{cards}</section><section class='two'>{form}<section class='panel'><h2>Actions administratives</h2><p class='muted'>Consultez les médecins et les patients depuis le menu latéral. Les comptes créés par l’administrateur ont un rôle contrôlé.</p><p><span class='badge'>Accès complet</span></p></section></section>{chat}")
+
+@app.post("/admin/agent-chat")
+@roles("admin")
+def admin_agent_chat():
+    question = request.form.get("question", "").strip()
+    if not question:
+        flash("Écrivez une question pour l’assistant.", "error")
+        return redirect(url_for("admin"))
+    answer, error = ask_admin_agent(question)
+    if error:
+        flash(error, "error")
+    else:
+        db().execute("INSERT INTO agent_logs(question,answer) VALUES(?,?)", (question, answer))
+        db().commit()
+        flash("Analyse du chatbot terminée.")
+    return redirect(url_for("admin"))
+
+@app.get("/admin/doctors")
+@roles("admin")
+def admin_doctors():
+    records = db().execute("SELECT * FROM doctors ORDER BY specialty,name").fetchall()
+    rows = "".join(f"<tr><td>{d['name']}</td><td>{d['specialty']}</td><td>{d['starts']} - {d['ends']}</td></tr>" for d in records)
+    return render("Médecins", "Répertoire et disponibilités médicales.", f"<section class='panel table'><table><thead><tr><th>Médecin</th><th>Spécialité</th><th>Horaires</th></tr></thead><tbody>{rows}</tbody></table></section>")
+
+@app.get("/admin/patients")
+@roles("admin")
+def admin_patients():
+    records = db().execute("SELECT * FROM patients ORDER BY name").fetchall()
+    rows = "".join(f"<tr><td>{p['name']}</td><td>{p['phone']}</td><td>{p['note'] or '—'}</td></tr>" for p in records)
+    return render("Patients", "Suivi administratif des patients inscrits.", f"<section class='panel table'><table><thead><tr><th>Patient</th><th>Téléphone</th><th>Contrainte</th></tr></thead><tbody>{rows}</tbody></table></section>")
+
+@app.route("/doctor", methods=["GET", "POST"])
+@roles("doctor")
+def doctor_dashboard():
+    doctor = db().execute("SELECT * FROM doctors WHERE user_id=?", (user()["id"],)).fetchone()
+    if request.method == "POST":
+        db().execute("UPDATE doctors SET starts=?, ends=? WHERE id=?", (request.form["starts"], request.form["ends"], doctor["id"])); db().commit(); flash("Vos horaires sont enregistrés."); return redirect(url_for("doctor_dashboard"))
+    appointments = db().execute("SELECT a.*,p.name patient,p.phone,p.note FROM appointments a JOIN patients p ON p.id=a.patient_id WHERE a.doctor_id=? ORDER BY a.starts_at", (doctor["id"],)).fetchall()
+    rows = "".join(f"<tr><td>{a['starts_at'].replace('T',' · ')}</td><td>{a['patient']}<br><small>{a['phone']}</small></td><td>{a['reason'] or '—'}</td><td><span class='badge'>{a['priority']}</span></td></tr>" for a in appointments)
+    form = f"<section class='panel form'><h2>Mes horaires</h2><form method='post'><label>Début<input type='time' name='starts' value='{doctor['starts']}'></label><label>Fin<input type='time' name='ends' value='{doctor['ends']}'></label><button>Mettre à jour</button></form></section>"
+    return render("Mon agenda", f"{doctor['specialty']} · Organisez vos disponibilités et consultez vos patients.", f"<section class='two'>{form}<section class='panel table'><h2>Mes consultations</h2><table><thead><tr><th>Créneau</th><th>Patient</th><th>Motif</th><th>Priorité</th></tr></thead><tbody>{rows or '<tr><td colspan=4>Aucun rendez-vous.</td></tr>'}</tbody></table></section></section>")
+
+@app.get("/doctor/patients")
+@roles("doctor")
+def doctor_patients():
+    doctor = db().execute("SELECT id FROM doctors WHERE user_id=?", (user()["id"],)).fetchone()
+    patients = db().execute("SELECT DISTINCT p.* FROM patients p JOIN appointments a ON a.patient_id=p.id WHERE a.doctor_id=? ORDER BY p.name", (doctor["id"],)).fetchall()
+    rows = "".join(f"<tr><td>{p['name']}</td><td>{p['phone']}</td><td>{p['note'] or '—'}</td></tr>" for p in patients)
+    return render("Mes patients", "Patients ayant un rendez-vous dans votre agenda.", f"<section class='panel table'><table><thead><tr><th>Patient</th><th>Téléphone</th><th>Remarque</th></tr></thead><tbody>{rows or '<tr><td colspan=3>Aucun patient.</td></tr>'}</tbody></table></section>")
+
+@app.get("/patient")
+@roles("patient")
+def patient_dashboard():
+    patient = db().execute("SELECT * FROM patients WHERE user_id=?", (user()["id"],)).fetchone()
+    appointments = db().execute("SELECT a.*,d.name doctor,d.specialty FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE a.patient_id=? ORDER BY a.starts_at", (patient["id"],)).fetchall()
+    rows = "".join(f"<tr><td>{a['starts_at'].replace('T',' · ')}</td><td>{a['doctor']}</td><td>{a['specialty']}</td><td><span class='badge'>{a['status']}</span></td></tr>" for a in appointments)
+    return render("Mes rendez-vous", "Consultez vos demandes et prenez un nouveau rendez-vous.", f"<div style='margin-bottom:18px'><a class='primary' href='{url_for('book')}'>Prendre rendez-vous</a></div><section class='panel table'><table><thead><tr><th>Créneau</th><th>Médecin</th><th>Spécialité</th><th>État</th></tr></thead><tbody>{rows or '<tr><td colspan=4>Aucun rendez-vous à venir.</td></tr>'}</tbody></table></section>")
+
+@app.route("/patient/book", methods=["GET", "POST"])
+@roles("patient")
+def book():
+    patient = db().execute("SELECT * FROM patients WHERE user_id=?", (user()["id"],)).fetchone()
+    doctors = db().execute("SELECT * FROM doctors ORDER BY specialty,name").fetchall()
+    if request.method == "POST":
+        doctor_id = request.form.get("doctor_id", type=int)
+        try: start = datetime.fromisoformat(request.form["starts_at"])
+        except ValueError: flash("Date ou heure invalide.", "error"); return redirect(url_for("book"))
+        doctor = db().execute("SELECT * FROM doctors WHERE id=?", (doctor_id,)).fetchone()
+        if not doctor: flash("Médecin introuvable.", "error")
+        else:
+            start_limit = datetime.combine(start.date(), datetime.strptime(doctor["starts"], "%H:%M").time()); end_limit = datetime.combine(start.date(), datetime.strptime(doctor["ends"], "%H:%M").time())
+            conflict = db().execute("SELECT 1 FROM appointments WHERE status='Confirmé' AND (doctor_id=? OR patient_id=?) AND starts_at=?", (doctor_id, patient["id"], start.isoformat(timespec="minutes"))).fetchone()
+            if start < start_limit or start + timedelta(minutes=30) > end_limit: flash("Ce créneau est hors des horaires du médecin.", "error")
+            elif conflict: flash("Ce créneau est déjà occupé.", "error")
+            else: db().execute("INSERT INTO appointments(doctor_id,patient_id,starts_at,duration,priority,reason) VALUES(?,?,?,?,?,?)", (doctor_id,patient["id"],start.isoformat(timespec="minutes"),30,"Normale",request.form.get("reason", "").strip())); db().commit(); flash("Votre rendez-vous est confirmé."); return redirect(url_for("patient_dashboard"))
+    options = "".join(f"<option value='{d['id']}'>{d['name']} — {d['specialty']} ({d['starts']}–{d['ends']})</option>" for d in doctors)
+    form = f"<section class='panel form' style='max-width:650px'><h2>Nouvelle demande</h2><p class='muted'>Choisissez un médecin et un créneau compris dans ses horaires.</p><form method='post'><label>Médecin disponible<select name='doctor_id' required><option value=''>Sélectionner…</option>{options}</select></label><label>Date et heure<input name='starts_at' type='datetime-local' required></label><label>Motif de consultation<textarea name='reason' required></textarea></label><button>Confirmer le rendez-vous</button></form></section>"
+    return render("Prendre rendez-vous", "Sélectionnez un médecin disponible selon vos besoins.", form)
+
+with app.app_context(): setup()
+if __name__ == "__main__": app.run(debug=True, port=5001)
