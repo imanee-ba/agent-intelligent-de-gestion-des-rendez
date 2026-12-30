@@ -1,0 +1,20 @@
+{
+  "doctors": [
+    {"name": "Dr. Sara Amrani", "specialty": "Cardiologie", "starts": "08:00", "ends": "16:00"},
+    {"name": "Dr. Karim El Fassi", "specialty": "Neurologie", "starts": "09:00", "ends": "17:00"},
+    {"name": "Dr. Lina Bensalem", "specialty": "Pédiatrie", "starts": "08:00", "ends": "15:00"}
+  ],
+  "patients": [
+    {"name": "Patient démo 001", "phone": "0600000001", "note": "Disponible après 10h."},
+    {"name": "Patient démo 002", "phone": "0600000002", "note": "Privilégier un créneau l'après-midi."},
+    {"name": "Patient démo 003", "phone": "0600000003", "note": "Transport médical prévu."},
+    {"name": "Patient démo 004", "phone": "0600000004", "note": "Aucune contrainte signalée."}
+  ],
+  "appointments": [
+    {"doctor": 0, "patient": 0, "days_from_today": 0, "time": "09:00", "duration": 30, "priority": "Normale", "reason": "Consultation de suivi"},
+    {"doctor": 0, "patient": 1, "days_from_today": 0, "time": "10:30", "duration": 30, "priority": "Urgente", "reason": "Créneau prioritaire"},
+    {"doctor": 1, "patient": 2, "days_from_today": 0, "time": "11:00", "duration": 45, "priority": "Haute", "reason": "Consultation spécialisée"},
+    {"doctor": 2, "patient": 3, "days_from_today": 1, "time": "09:30", "duration": 30, "priority": "Normale", "reason": "Contrôle"},
+    {"doctor": 1, "patient": 0, "days_from_today": 1, "time": "14:00", "duration": 30, "priority": "Normale", "reason": "Bilan programmé"}
+  ]
+}

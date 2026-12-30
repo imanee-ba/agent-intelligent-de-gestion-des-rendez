@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if page=='login' %}Connexion{% elif page=='register' %}Inscription{% else %}Accueil{% endif %} · Hospitâl</title>
+<link rel="stylesheet" href="{{ url_for('static',filename='public.css') }}">
+</head>
+<body>
+<header class="header">
+  <div class="nav-wrap">
+    <a class="brand" href="{{ url_for('landing') }}"><span class="brand-mark">+</span><span>Hospitâl<span class="brand-dot">.</span></span></a>
+    <nav aria-label="Navigation principale">
+      <a class="nav-home" href="{{ url_for('landing') }}">Accueil</a>
+      {% if current %}<a class="btn btn-main nav-action" href="{{ url_for('portal') }}">Mon espace</a>
+      {% else %}<a class="nav-link" href="{{ url_for('login') }}">Connexion</a><a class="btn btn-main nav-action" href="{{ url_for('register') }}">Inscription</a>{% endif %}
+    </nav>
+  </div>
+</header>
+{% if page=='home' %}
+<main>
+  <section class="landing-hero site-width">
+    <div class="hero-copy">
+      <span class="eyebrow"><span class="live-dot"></span> Plateforme de rendez-vous médicaux</span>
+      <h1>La santé commence<br>par un <em>rendez-vous.</em></h1>
+      <p>Hospitâl simplifie l’organisation des consultations. Trouvez un médecin, choisissez un créneau et suivez vos rendez-vous depuis un espace conçu pour vous.</p>
+      <div class="hero-actions">
+        <a class="btn btn-main" href="{{ url_for('portal') if current else url_for('register') }}">Prendre rendez-vous <span aria-hidden="true">→</span></a>
+        <a class="btn btn-outline" href="#fonctionnement">Découvrir l’application</a>
+      </div>
+      <div class="hero-trust"><span>✓ Réservation simplifiée</span><span>✓ Espaces personnalisés</span></div>
+    </div>
+    <div class="hero-media"><img src="{{ url_for('public_image',name='hero') }}" alt="Une médecin accueille un patient dans un cabinet moderne" fetchpriority="high"><div class="media-note"><span class="media-icon">✓</span><div><strong>Votre parcours, coordonné</strong><small>Patient · Médecin · Administration</small></div></div></div>
+  </section>
+  <section class="stats-strip site-width" aria-label="L'application en chiffres">
+    <div><strong>{{ count_doctors }}</strong><span>Médecins disponibles</span></div><div><strong>{{ count_patients }}</strong><span>Patients inscrits</span></div><div><strong>3</strong><span>Espaces utilisateurs</span></div>
+  </section>
+  <section class="section site-width" id="fonctionnement">
+    <div class="section-title"><h2>Un espace pour chaque besoin</h2><p>Chaque utilisateur dispose de ses propres fonctionnalités.</p></div>
+    <div class="feature-grid">
+      <article class="feature"><span class="feature-mark">01</span><h3>Patient</h3><p>Créez votre compte, choisissez une spécialité et prenez rendez-vous selon les disponibilités.</p><a href="{{ url_for('register',role='patient') }}">Créer un compte patient →</a></article>
+      <article class="feature"><span class="feature-mark">02</span><h3>Médecin</h3><p>Soumettez votre inscription professionnelle. Après validation, accédez à votre agenda et à vos patients.</p><a href="{{ url_for('register',role='doctor') }}">Demander un compte médecin →</a></article>
+      <article class="feature"><span class="feature-mark">03</span><h3>Administration</h3><p>Suivez les statistiques, gérez les demandes et analysez l’activité avec l’assistant multi-agents.</p><a href="{{ url_for('login') }}">Accéder à l’administration →</a></article>
+    </div>
+  </section>
+  <section class="section site-width" id="medecins">
+    <div class="section-title"><h2>Notre équipe médicale</h2><p>Les médecins du répertoire et leurs horaires de consultation.</p></div>
+    <div class="doctor-grid">
+      {% for doctor in doctors %}<article class="doctor"><div class="doctor-avatar">{{ doctor['name'][:1] }}</div><div><span class="specialty">{{ doctor['specialty'] }}</span><h3>{{ doctor['name'] }}</h3><p>{{ doctor['starts'] }} – {{ doctor['ends'] }}</p></div></article>{% else %}<p>Aucun médecin enregistré pour le moment.</p>{% endfor %}
+    </div>
+  </section>
+</main>
+{% else %}
+<main class="auth-wrap site-width">
+  <div class="auth-image">
+    <img src="{{ url_for('public_image',name='auth') }}" alt="Professionnelle de santé dans une clinique moderne">
+    <div class="auth-image-overlay"><h2>Une expérience de soins plus simple.</h2><p>Gérez vos rendez-vous et votre activité depuis votre espace Hospitâl.</p></div>
+  </div>
+  <section class="auth-panel">
+    {% if page=='login' %}
+      <h1>Bon retour.</h1><p class="intro">Connectez-vous à votre compte Hospitâl.</p>
+    {% else %}
+      <h1>Créer un compte</h1><p class="intro">Choisissez le type de compte qui vous correspond.</p>
+      <div class="role-tabs" role="navigation" aria-label="Type de compte">
+        <a href="{{ url_for('register',role='patient') }}" class="{% if role=='patient' %}selected{% endif %}">Patient</a>
+        <a href="{{ url_for('register',role='doctor') }}" class="{% if role=='doctor' %}selected{% endif %}">Médecin</a>
+      </div>
+      {% if role=='doctor' %}<p class="notice">Votre demande sera examinée par l’administrateur avant l’activation du compte.</p>{% endif %}
+    {% endif %}
+    {% for category, text in get_flashed_messages(with_categories=true) %}<div class="notice {{ 'error' if category=='error' else 'success' }}" role="status">{{ text }}</div>{% endfor %}
+    {% if message %}<div class="notice error" role="alert">{{ message }}</div>{% endif %}
+    <form method="post" class="auth-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      {% if page=='register' %}
+      <input type="hidden" name="role" value="{{ role }}">
+      <label>Nom complet<input name="name" autocomplete="name" required maxlength="120" value="{{ request.form.get('name','') }}" placeholder="Votre nom et prénom"></label>
+      {% if role=='doctor' %}
+      <label>E-mail professionnel<input name="email" type="email" autocomplete="email" required maxlength="180" value="{{ request.form.get('email','') }}" placeholder="exemple@clinique.ma"></label>
+      <label>Numéro professionnel<input name="license" required maxlength="80" value="{{ request.form.get('license','') }}" placeholder="Numéro d'inscription professionnelle"></label>
+      <label>Spécialité<input name="specialty" required maxlength="100" value="{{ request.form.get('specialty','') }}" placeholder="Ex. Cardiologie"></label>
+      <div class="field-grid"><label>Début de consultation<input type="time" name="starts" required value="{{ request.form.get('starts','08:00') }}"></label><label>Fin de consultation<input type="time" name="ends" required value="{{ request.form.get('ends','17:00') }}"></label></div>
+      {% else %}
+      <label>Téléphone<input name="phone" type="tel" autocomplete="tel" required maxlength="35" value="{{ request.form.get('phone','') }}" placeholder="Votre numéro de téléphone"></label>
+      <label>Contrainte de disponibilité (facultatif)<textarea name="note" maxlength="500" placeholder="Ex. disponible après 10 h">{{ request.form.get('note','') }}</textarea></label>
+      {% endif %}
+      {% endif %}
+      <label>Identifiant<input name="username" autocomplete="username" required maxlength="80" value="{{ request.form.get('username','') }}" placeholder="Votre identifiant"></label>
+      <label>Mot de passe<input name="password" type="password" autocomplete="{{ 'new-password' if page=='register' else 'current-password' }}" required {% if page=='register' %}minlength="8"{% endif %} maxlength="128" placeholder="{{ 'Au moins 8 caractères' if page=='register' else 'Votre mot de passe' }}"></label>
+      {% if page=='register' %}<label>Confirmer le mot de passe<input type="password" name="confirm" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="Confirmez votre mot de passe"></label>{% endif %}
+      <button class="btn btn-main submit" type="submit">{{ 'Se connecter' if page=='login' else ('Envoyer ma demande' if role=='doctor' else 'Créer mon compte') }} <span aria-hidden="true">→</span></button>
+    </form>
+    {% if page=='login' %}<p class="auth-switch">Pas encore de compte ? <a href="{{ url_for('register') }}">S’inscrire</a></p>{% else %}<p class="auth-switch">Vous avez déjà un compte ? <a href="{{ url_for('login') }}">Se connecter</a></p>{% endif %}
+  </section>
+</main>
+{% endif %}
+<footer class="footer site-width"><a class="brand small" href="{{ url_for('landing') }}"><span class="brand-mark">+</span> Hospitâl.</a><span>Projet de démonstration · Gestion intelligente des rendez-vous</span></footer>
+</body></html>

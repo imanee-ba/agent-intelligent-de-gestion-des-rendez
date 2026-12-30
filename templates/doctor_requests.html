@@ -1,0 +1,19 @@
+<section class="panel table">
+  <h2 style="margin-top:0">Demandes professionnelles</h2>
+  <p style="color:#6d8293">Les comptes des médecins ne sont créés qu’après acceptation.</p>
+  <table><thead><tr><th>Médecin</th><th>Inscription</th><th>Horaires</th><th>Statut</th><th>Actions</th></tr></thead><tbody>
+    {% for d in records %}
+    <tr>
+      <td><strong>{{ d['name'] }}</strong><br>{{ d['specialty'] }}<br><small>{{ d['email'] }}</small></td>
+      <td>{{ d['username'] }}<br><small>N° {{ d['license'] }}</small><br><small>{{ d['created_at'] }}</small></td>
+      <td>{{ d['starts'] }} – {{ d['ends'] }}</td>
+      <td><span class="badge {% if d['status']=='rejected' %}urgent{% elif d['status']=='pending' %}high{% endif %}">{{ {'pending':'En attente','approved':'Acceptée','rejected':'Refusée'}[d['status']] }}</span></td>
+      <td>{% if d['status']=='pending' %}
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <form method="post" action="{{ url_for('review_request',request_id=d['id'],action='approve') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit">Accepter</button></form>
+          <form method="post" action="{{ url_for('review_request',request_id=d['id'],action='reject') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" style="background:#fff;color:#a22c40;border:1px solid #e3b6bd;box-shadow:none">Refuser</button></form>
+        </div>
+        {% else %}<small>{{ d['reviewed_at'] }}</small>{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="5">Aucune demande enregistrée.</td></tr>{% endfor %}
+  </tbody></table>
+</section>
