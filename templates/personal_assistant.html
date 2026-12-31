@@ -2,9 +2,9 @@
 .ai-wrap{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:20px;align-items:start}.ai-thread{display:flex;flex-direction:column;gap:15px;min-height:210px;max-height:440px;overflow:auto;padding:12px 2px 20px}.ai-bubble{max-width:92%;border-radius:14px;padding:13px 16px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.ai-bubble.user{align-self:flex-end;background:#e1f2f1;color:#124d53}.ai-bubble.bot{align-self:flex-start;background:#f1f5f8;border:1px solid #dbe7ef}.ai-heading{display:flex;align-items:center;gap:12px;margin-bottom:12px}.ai-icon{display:grid;place-items:center;background:#dff4f4;color:#0a777a;border-radius:13px;width:44px;height:44px;font-size:24px}.ai-heading h2{margin:0;font-size:1.15rem}.ai-heading small,.ai-help{color:#60798a;font-size:.84rem}.ai-example{display:block;margin:12px 0;padding:12px;background:#f4f8fb;border-radius:10px;font-size:.9rem;line-height:1.5}.ai-help{line-height:1.5}@media(max-width:950px){.ai-wrap{grid-template-columns:1fr}}</style>
 <div class="ai-wrap">
   <section class="panel form">
-    <div class="ai-heading"><div class="ai-icon" aria-hidden="true">✦</div><div><h2>Assistant {{ 'patient' if role == 'patient' else 'médecin' }}</h2><small>Assistant intelligent · consultation uniquement</small></div></div>
+    <div class="ai-heading"><div class="ai-icon" aria-hidden="true">✦</div><div><h2>Assistant {{ 'patient' if role == 'patient' else ('secrétaire' if role == 'secretaire' else 'médecin') }}</h2><small>Assistant intelligent · consultation uniquement</small></div></div>
     <div class="ai-thread" aria-label="Historique de la conversation">
-      {% if not history %}<div class="ai-bubble bot">Bonjour ! {% if role == 'patient' %}Je peux vous aider à retrouver vos rendez-vous et à consulter les horaires des médecins.{% else %}Je peux vous aider à consulter votre agenda, vos priorités et vos statistiques.{% endif %}</div>{% endif %}
+      {% if not history %}<div class="ai-bubble bot">Bonjour ! {% if role == 'patient' %}Je peux vous aider à retrouver vos rendez-vous et à consulter les horaires des médecins.{% elif role == 'secretaire' %}Je peux lister les demandes en attente et proposer des créneaux libres, sans les confirmer.{% else %}Je peux vous aider à consulter votre agenda, vos priorités et vos statistiques.{% endif %}</div>{% endif %}
       {% for message in history %}<div class="ai-bubble user">{{ message.question }}</div><div class="ai-bubble bot">{{ message.answer }}</div>{% endfor %}
     </div>
     <form method="post" action="{{ url_for('personal_assistant') }}">
@@ -18,10 +18,12 @@
   <aside class="panel"><h2>Exemples de questions</h2>
     {% if role == 'patient' %}
       <div class="ai-example">Quels sont mes prochains rendez-vous ?</div><div class="ai-example">Quels médecins sont spécialisés en cardiologie ?</div><div class="ai-example">Comment prendre un rendez-vous ?</div>
+    {% elif role == "secretaire" %}
+      <div class="ai-example">Liste les demandes en attente.</div><div class="ai-example">Propose des créneaux libres pour les demandes.</div><div class="ai-example">Quelles demandes ont une priorité administrative élevée ?</div>
     {% else %}
       <div class="ai-example">Résume mon agenda.</div><div class="ai-example">Quels rendez-vous sont marqués urgents ?</div><div class="ai-example">Combien de patients ai-je dans mon planning confirmé ?</div>
     {% endif %}
     <p class="ai-help">L'assistant ne modifie aucune donnée et ne fournit pas de diagnostic médical.</p>
-    <a href="{{ url_for('book' if role == 'patient' else 'doctor_dashboard') }}">{{ 'Prendre rendez-vous' if role == 'patient' else 'Voir mon agenda' }} →</a>
+    <a href="{{ url_for('book' if role == 'patient' else ('secretary_dashboard' if role == 'secretaire' else 'doctor_dashboard')) }}">{{ 'Demander un rendez-vous' if role == 'patient' else ('Gérer les demandes' if role == 'secretaire' else 'Voir mon agenda') }} →</a>
   </aside>
 </div>

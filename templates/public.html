@@ -22,24 +22,25 @@
     <div class="hero-copy">
       <span class="eyebrow"><span class="live-dot"></span> Plateforme de rendez-vous médicaux</span>
       <h1>La santé commence<br>par un <em>rendez-vous.</em></h1>
-      <p>Hospitâl simplifie l’organisation des consultations. Trouvez un médecin, choisissez un créneau et suivez vos rendez-vous depuis un espace conçu pour vous.</p>
+      <p>Hospitâl simplifie l’organisation des consultations. Trouvez un médecin, proposez vos disponibilités et suivez vos rendez-vous depuis un espace conçu pour vous.</p>
       <div class="hero-actions">
-        <a class="btn btn-main" href="{{ url_for('portal') if current else url_for('register') }}">Prendre rendez-vous <span aria-hidden="true">→</span></a>
+        <a class="btn btn-main" href="{{ url_for('portal') if current else url_for('register') }}">Demander un rendez-vous <span aria-hidden="true">→</span></a>
         <a class="btn btn-outline" href="#fonctionnement">Découvrir l’application</a>
       </div>
       <div class="hero-trust"><span>✓ Réservation simplifiée</span><span>✓ Espaces personnalisés</span></div>
     </div>
-    <div class="hero-media"><img src="{{ url_for('public_image',name='hero') }}" alt="Une médecin accueille un patient dans un cabinet moderne" fetchpriority="high"><div class="media-note"><span class="media-icon">✓</span><div><strong>Votre parcours, coordonné</strong><small>Patient · Médecin · Administration</small></div></div></div>
+    <div class="hero-media"><img src="{{ url_for('public_image',name='hero') }}" alt="Une médecin accueille un patient dans un cabinet moderne" fetchpriority="high"><div class="media-note"><span class="media-icon">✓</span><div><strong>Votre parcours, coordonné</strong><small>Patient · Médecin · Secrétariat · Administration</small></div></div></div>
   </section>
   <section class="stats-strip site-width" aria-label="L'application en chiffres">
-    <div><strong>{{ count_doctors }}</strong><span>Médecins disponibles</span></div><div><strong>{{ count_patients }}</strong><span>Patients inscrits</span></div><div><strong>3</strong><span>Espaces utilisateurs</span></div>
+    <div><strong>{{ count_doctors }}</strong><span>Médecins disponibles</span></div><div><strong>{{ count_patients }}</strong><span>Patients inscrits</span></div><div><strong>4</strong><span>Espaces utilisateurs</span></div>
   </section>
   <section class="section site-width" id="fonctionnement">
     <div class="section-title"><h2>Un espace pour chaque besoin</h2><p>Chaque utilisateur dispose de ses propres fonctionnalités.</p></div>
     <div class="feature-grid">
-      <article class="feature"><span class="feature-mark">01</span><h3>Patient</h3><p>Créez votre compte, choisissez une spécialité et prenez rendez-vous selon les disponibilités.</p><a href="{{ url_for('register',role='patient') }}">Créer un compte patient →</a></article>
+      <article class="feature"><span class="feature-mark">01</span><h3>Patient</h3><p>Créez votre compte, choisissez une spécialité et envoyez une demande de rendez-vous au secrétariat.</p><a href="{{ url_for('register',role='patient') }}">Créer un compte patient →</a></article>
       <article class="feature"><span class="feature-mark">02</span><h3>Médecin</h3><p>Soumettez votre inscription professionnelle. Après validation, accédez à votre agenda et à vos patients.</p><a href="{{ url_for('register',role='doctor') }}">Demander un compte médecin →</a></article>
-      <article class="feature"><span class="feature-mark">03</span><h3>Administration</h3><p>Suivez les statistiques, gérez les demandes et analysez l’activité avec l’assistant multi-agents.</p><a href="{{ url_for('login') }}">Accéder à l’administration →</a></article>
+      <article class="feature"><span class="feature-mark">03</span><h3>Secrétariat</h3><p>Traitez les demandes, proposez un créneau et confirmez les rendez-vous après vérification.</p><a href="{{ url_for('login') }}">Accéder au secrétariat →</a></article>
+      <article class="feature"><span class="feature-mark">04</span><h3>Administration</h3><p>Suivez les statistiques, gérez les demandes et analysez l’activité avec l’assistant multi-agents.</p><a href="{{ url_for('login') }}">Accéder à l’administration →</a></article>
     </div>
   </section>
   <section class="section site-width" id="medecins">

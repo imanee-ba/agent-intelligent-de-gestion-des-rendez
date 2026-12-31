@@ -1,0 +1,6 @@
+<section class="panel form" style="max-width:700px"><h2>Nouvelle demande</h2><p>Le secrétariat choisira un médecin et un créneau compatible. Aucun rendez-vous n'est confirmé à ce stade.</p>
+<form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<label>Spécialité<select name="specialty" required><option value="">Choisir une spécialité</option>{% for d in specialties %}<option value="{{ d.specialty }}">{{ d.specialty }}</option>{% endfor %}</select></label>
+<label>Disponible à partir de<input name="available_from" type="datetime-local" required></label>
+<label>Disponible jusqu'à<input name="available_until" type="datetime-local" required></label>
+<label>Remarque administrative (facultative)<textarea name="reason" maxlength="500" placeholder="Évitez les données médicales sensibles."></textarea></label><button>Envoyer la demande</button></form></section>

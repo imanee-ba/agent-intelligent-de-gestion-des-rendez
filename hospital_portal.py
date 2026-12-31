@@ -17,12 +17,13 @@ from functools import wraps
 
 from flask import Flask, flash, g, get_flashed_messages, redirect, render_template, render_template_string, request, session, url_for, send_file, abort
 from werkzeug.security import check_password_hash, generate_password_hash
+from appointment_service import migrate, create_request, decide, free_slots, STATUSES, PRIORITIES
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.getenv("HOSPITAL_SECRET_KEY") or secrets.token_hex(32)
 DATABASE = os.getenv("HOSPITAL_DATABASE", os.path.join(tempfile.gettempdir(), "hospital-portal-v2.db"))
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
-ROLE_LABELS = {"admin": "Administrateur", "doctor": "Médecin", "patient": "Patient"}
+ROLE_LABELS = {"admin": "Administrateur", "doctor": "Médecin", "patient": "Patient", "secretaire": "Secrétaire"}
 
 CSS = """<style>
 :root{--navy:#08253d;--teal:#109b9a;--sky:#dff4f4;--blue:#2f68d8;--ink:#16334a;--muted:#6d8293;--line:#dbe7ef;--canvas:#f4f8fb;--white:#fff}*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px Inter,Segoe UI,Arial,sans-serif}.top{height:78px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(24px,6vw,90px);background:#fff;border-bottom:1px solid var(--line)}.logo{font-size:1.4rem;font-weight:800;letter-spacing:-.04em}.logo i{font-style:normal;color:var(--teal);margin-right:7px}.nav{display:flex;align-items:center;gap:18px}.nav a{color:#456075;text-decoration:none;font-weight:650}.nav .primary,button{border:0;border-radius:9px;padding:11px 16px;background:linear-gradient(135deg,var(--teal),#0d7b92);color:#fff;font:inherit;font-weight:750;text-decoration:none;cursor:pointer;box-shadow:0 8px 17px #0b797528}.hero{padding:72px clamp(24px,8vw,130px);min-height:450px;background:radial-gradient(circle at 80% 20%,#cbf4f1 0,#cbf4f100 30%),linear-gradient(120deg,#08253d,#0d3e5a);color:#fff}.hero-grid{max-width:1260px;display:grid;grid-template-columns:1.2fr .8fr;gap:45px;margin:auto}.eyebrow{color:#7ee2d9;text-transform:uppercase;letter-spacing:.12em;font-size:.75rem;font-weight:800}.hero h1{font-size:clamp(2.3rem,5vw,4.4rem);line-height:1.02;letter-spacing:-.055em;margin:15px 0}.hero p{color:#c1d8e7;max-width:610px;line-height:1.65}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}.actions a{padding:13px 17px;border-radius:9px;text-decoration:none;font-weight:800}.actions .main{background:#fff;color:#0a6170}.actions .ghost{border:1px solid #81b7cc;color:#fff}.hero-card{align-self:center;padding:27px;border:1px solid #5590a4;background:#ffffff14;backdrop-filter:blur(8px);border-radius:18px}.hero-card strong{display:block;font-size:2.2rem}.hero-card p{margin:.3rem 0 1.2rem}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.metrics div{padding:12px;background:#ffffff13;border-radius:10px}.metrics b{display:block;color:#92e9e3;font-size:1.2rem}.shell{max-width:1260px;margin:auto;padding:44px 24px}.section-head{display:flex;justify-content:space-between;gap:20px;align-items:end;margin-bottom:20px}.section-head h2{font-size:1.8rem;margin:0;letter-spacing:-.04em}.section-head p{color:var(--muted);margin:5px 0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.card,.panel{background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:0 12px 30px #23445b0c}.card{padding:22px}.card h3{margin:13px 0 5px}.card p{color:var(--muted);line-height:1.5;margin:0}.pill{display:inline-block;border-radius:99px;padding:6px 9px;background:#e7f7f5;color:#087978;font-size:.75rem;font-weight:800}.footer{padding:30px;text-align:center;color:var(--muted)}.auth{max-width:480px;margin:7vh auto;padding:0 20px}.panel{padding:27px}.panel h1{margin-top:0}.form label{display:block;font-size:.86rem;font-weight:750;margin:15px 0 6px}.form input,.form select,.form textarea{width:100%;padding:12px;border:1px solid #cbdbe5;border-radius:8px;background:#fbfdff;font:inherit}.form textarea{min-height:85px;resize:vertical}.form button{width:100%;margin-top:20px}.alert{padding:12px 14px;border-radius:8px;margin:13px 0;background:#e2f5f2;color:#08706f}.alert.error{background:#fde9eb;color:#a22c40}.app-layout{display:grid;grid-template-columns:245px 1fr;min-height:100vh}.sidebar{padding:28px 18px;background:linear-gradient(180deg,#08253d,#0b324e);color:#d0e1ea}.sidebar .logo{color:#fff;margin:3px 7px 34px}.sidebar a{display:block;padding:11px 12px;margin:4px 0;border-radius:8px;color:#c3d5df;text-decoration:none;font-size:.92rem;font-weight:650}.sidebar a:hover{background:#ffffff15;color:#fff}.sidebar .who{padding:13px;margin:25px 4px;background:#ffffff12;border-radius:10px;font-size:.8rem}.content{padding:38px clamp(24px,5vw,70px);max-width:1600px}.page-title{display:flex;justify-content:space-between;align-items:start;margin-bottom:26px}.page-title h1{margin:0;font-size:2rem;letter-spacing:-.05em}.page-title p{margin:7px 0;color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}.stat{padding:20px;background:#fff;border:1px solid var(--line);border-radius:13px}.stat b{display:block;font-size:1.9rem}.stat span{color:var(--muted);font-size:.83rem}.two{display:grid;grid-template-columns:.8fr 1.4fr;gap:20px}.table{overflow:auto}.table table{width:100%;border-collapse:collapse}.table th{text-align:left;font-size:.72rem;color:#668095;text-transform:uppercase;letter-spacing:.06em;padding:0 8px 12px}.table td{padding:13px 8px;border-top:1px solid #e5edf2}.badge{font-size:.75rem;border-radius:99px;padding:5px 8px;background:#e5f5f1;color:#087573;font-weight:800}.badge.urgent{background:#ffe6e9;color:#b62d46}.badge.high{background:#fff2da;color:#a86409}.notice{padding:14px;border-radius:9px;background:#e5f5f1;color:#08706f;margin-bottom:18px}.notice.error{background:#fde9eb;color:#a22c40}@media(max-width:850px){.hero-grid,.two{grid-template-columns:1fr}.grid,.stats{grid-template-columns:1fr 1fr}.app-layout{grid-template-columns:1fr}.sidebar{padding:13px;display:flex;align-items:center;gap:8px;overflow:auto}.sidebar .logo{margin:0 12px 0 0;white-space:nowrap}.sidebar a{white-space:nowrap;margin:0}.sidebar .who{display:none}.content{padding:26px 18px}}@media(max-width:560px){.grid,.stats{grid-template-columns:1fr}.top{padding:0 18px}.nav a:not(.primary){display:none}.hero{padding:48px 24px}.page-title{display:block}}
@@ -30,7 +31,7 @@ CSS = """<style>
 
 def db():
     if "db" not in g:
-        g.db = sqlite3.connect(DATABASE)
+        g.db = sqlite3.connect(DATABASE, timeout=15)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
     return g.db
@@ -42,6 +43,7 @@ def close_db(_error=None):
         connection.close()
 
 def setup():
+    existing=bool(db().execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'").fetchone())
     db().executescript("""
     CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','doctor','patient')));
     CREATE TABLE IF NOT EXISTS doctors(id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE, name TEXT NOT NULL, specialty TEXT NOT NULL, starts TEXT NOT NULL, ends TEXT NOT NULL, FOREIGN KEY(user_id) REFERENCES users(id));
@@ -57,6 +59,7 @@ def setup():
     if db().execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         create_demo_data()
     db().commit()
+    migrate(db(),DATABASE,existing)
 
 def create_demo_data():
     accounts = [("admin", "Administrateur", "admin", "admin123"), ("medecin", "Dr. Sara Amrani", "doctor", "medecin123"), ("patient", "Patient Démonstration", "patient", "patient123")]
@@ -77,12 +80,12 @@ def user():
     return db().execute("SELECT * FROM users WHERE id=?", (identifier,)).fetchone() if identifier else None
 
 def admin_agent_data():
-    appointments = db().execute("SELECT a.*, d.specialty FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE a.status='Confirmé' ORDER BY a.starts_at").fetchall()
+    appointments = db().execute("SELECT a.*, d.specialty FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE a.status='confirme' ORDER BY a.starts_at").fetchall()
     urgent = [item for item in appointments if item["priority"] == "Urgente"]
     return {"total": len(appointments), "urgent": urgent, "appointments": appointments}
 
 def agent_summary(report):
-    return {"rendez_vous_confirmes": report["total"], "urgences": len(report["urgent"]), "conflits": 0}
+    return {"rendez_vous_confirmes": report["total"], "urgences": len(report["urgent"]), "demandes_en_attente": db().execute("SELECT COUNT(*) FROM appointments WHERE status='en_attente'").fetchone()[0]}
 
 def agent_urgent_queue(report):
     return [{"specialite": item["specialty"], "creneau": item["starts_at"], "priorite": item["priority"]} for item in report["urgent"][:12]]
@@ -91,7 +94,7 @@ def agent_capacity(_report):
     return [{"specialite": doctor["specialty"], "horaires": f"{escape(doctor['starts'])}–{escape(doctor['ends'])}"} for doctor in db().execute("SELECT * FROM doctors ORDER BY specialty").fetchall()]
 
 def agent_policy(_report):
-    return {"modification_automatique": False, "validation_humaine": True, "regle": "Le chatbot conseille ; seul l’administrateur valide un changement."}
+    return {"modification_automatique": False, "validation_humaine": True, "regle": "Le chatbot conseille ; seule la secrétaire confirme ou modifie les rendez-vous ; l’administration valide les inscriptions des médecins."}
 
 AGENT_TOOLS = [
     {"type":"function","name":"planning_summary","description":"Synthèse chiffrée du planning. À utiliser pour toute vue globale.","parameters":{"type":"object","properties":{},"required":[],"additionalProperties":False},"strict":True},
@@ -164,14 +167,15 @@ def render(title, subtitle, body):
     if not current:
         return render_template_string("<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>{{css|safe}}</head><body>{{body|safe}}</body></html>", css=CSS, body=body)
     links = [("portal", "Vue d’ensemble")]
-    if current["role"] == "admin": links += [("admin", "Administration"), ("admin_doctors", "Médecins"), ("admin_patients", "Patients"), ("admin_requests", "Demandes médecins")]
+    if current["role"] == "admin": links += [("admin", "Administration"), ("admin_doctors", "Médecins"), ("admin_patients", "Patients"), ("admin_requests", "Demandes médecins"), ("admin_secretaries", "Secrétaires")]
     if current["role"] == "doctor": links += [("doctor_dashboard", "Mon agenda"), ("doctor_patients", "Mes patients")]
-    if current["role"] == "patient": links += [("patient_dashboard", "Mes rendez-vous"), ("book", "Prendre rendez-vous")]
-    if current["role"] in ("doctor", "patient"):
+    if current["role"] == "patient": links += [("patient_dashboard", "Mes rendez-vous"), ("book", "Demander un rendez-vous")]
+    if current["role"]=="secretaire": links += [("secretary_dashboard","Gestion des rendez-vous")]
+    if current["role"] in ("doctor", "patient", "secretaire"):
         links.append(("personal_assistant", "Assistant IA"))
     nav = "".join(f'<a href="{url_for(endpoint)}">{label}</a>' for endpoint, label in links)
     flash_html = "".join(f'<div class="notice {escape(category)}">{escape(message)}</div>' for category, message in get_flashed_messages(with_categories=True))
-    return render_template_string("""<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{{title}} · Hospitâl</title>{{css|safe}}</head><body><div class='app-layout'><aside class='sidebar'><div class='logo'><i>✚</i>Hospitâl</div>{{nav|safe}}<div class='who'><b>{{name}}</b><br>{{role}}</div><a href='{{url_for("logout")}}'>Déconnexion</a></aside><main class='content'><div class='page-title'><div><h1>{{title}}</h1><p>{{subtitle}}</p></div></div>{{flash|safe}}{{body|safe}}</main></div></body></html>""", css=CSS, title=title, subtitle=subtitle, nav=nav, name=current["full_name"], role=ROLE_LABELS[current["role"]], flash=flash_html, body=body)
+    return render_template_string("""<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{{title}} · Hospitâl</title>{{css|safe}}</head><body><div class='app-layout'><aside class='sidebar'><div class='logo'><i>✚</i>Hospitâl</div>{{nav|safe}}<div class='who'><b>{{name}}</b><br>{{role}}</div><form method="post" action='{{url_for("logout")}}'><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" style="background:transparent;box-shadow:none;padding:11px 12px;color:#c3d5df">Déconnexion</button></form></aside><main class='content'><div class='page-title'><div><h1>{{title}}</h1><p>{{subtitle}}</p></div></div>{{flash|safe}}{{body|safe}}</main></div></body></html>""", css=CSS, title=title, subtitle=subtitle, nav=nav, name=current["full_name"], role=ROLE_LABELS[current["role"]], flash=flash_html, body=body)
 
 def csrf_token():
     return session.setdefault("_csrf", secrets.token_urlsafe(32))
@@ -184,6 +188,11 @@ def check_csrf():
     if not token or not secrets.compare_digest(token, request.form.get("_csrf", "")):
         abort(400, "Formulaire expiré. Rechargez la page.")
 
+
+@app.before_request
+def protect_writes():
+    if request.method in ("POST","PUT","PATCH","DELETE"):
+        check_csrf()
 
 def normal_name(value):
     value = unicodedata.normalize("NFKD", value.casefold())
@@ -364,15 +373,15 @@ def review_request(request_id, action):
     return redirect(url_for("admin_requests"))
 
 
-@app.get("/logout")
+@app.post("/logout")
 def logout():
     session.clear(); return redirect(url_for("landing"))
 
 @app.get("/portal")
-@roles("admin", "doctor", "patient")
+@roles("admin", "doctor", "patient", "secretaire")
 def portal():
     current = user()
-    return redirect(url_for({"admin":"admin", "doctor":"doctor_dashboard", "patient":"patient_dashboard"}[current["role"]]))
+    return redirect(url_for({"admin":"admin", "doctor":"doctor_dashboard", "patient":"patient_dashboard","secretaire":"secretary_dashboard"}[current["role"]]))
 
 @app.route("/admin", methods=["GET", "POST"])
 @roles("admin")
@@ -398,21 +407,21 @@ def admin():
             db().rollback()
             flash(str(error) if isinstance(error,ValueError) else "Un compte existe déjà.","error")
         return redirect(url_for("admin"))
-    stats = [db().execute("SELECT COUNT(*) FROM doctors").fetchone()[0], db().execute("SELECT COUNT(*) FROM patients").fetchone()[0], db().execute("SELECT COUNT(*) FROM appointments WHERE status='Confirmé'").fetchone()[0], db().execute("SELECT COUNT(*) FROM appointments WHERE priority='Urgente'").fetchone()[0]]
+    stats = [db().execute("SELECT COUNT(*) FROM doctors").fetchone()[0], db().execute("SELECT COUNT(*) FROM patients").fetchone()[0], db().execute("SELECT COUNT(*) FROM appointments WHERE status='confirme'").fetchone()[0], db().execute("SELECT COUNT(*) FROM appointments WHERE priority='Urgente' AND status='confirme'").fetchone()[0]]
     labels = ["Médecins enregistrés", "Patients inscrits", "Rendez-vous confirmés", "Priorités urgentes"]
     pending_count=db().execute("SELECT COUNT(*) FROM doctor_requests WHERE status='pending'").fetchone()[0]
     cards = "".join(f"<article class='stat'><b>{value}</b><span>{label}</span></article>" for value, label in zip(stats, labels))
     form = f"""<section class='panel form'><h2>Enregistrer un médecin</h2><form method='post'><input type='hidden' name='_csrf' value='{csrf_token()}' ><label>Nom complet<input name='name' required></label><label>Spécialité<input name='specialty' required></label><div class='two'><label>Disponible de<input name='starts' type='time' value='08:00'></label><label>à<input name='ends' type='time' value='17:00'></label></div><label>Identifiant du médecin<input name='username' required></label><label>Mot de passe initial<input name='password' type='password' minlength='8' required></label><button>Créer le compte médecin</button></form></section>"""
     logs = db().execute("SELECT * FROM agent_logs ORDER BY id DESC LIMIT 4").fetchall()[::-1]
     history = "".join(f"<div style='padding:9px 0;border-bottom:1px solid #e6eef3'><b>Admin :</b> {escape(entry['question'])}<br><span class='muted'><b>Agent :</b> {escape(entry['answer'])}</span></div>" for entry in logs) or "<p class='muted'>Posez une première question à l’assistant.</p>"
-    chat = f"""<section class='panel form' style='margin-top:20px'><h2>✦ Assistant multi-agents</h2><p class='muted'>Analyse des urgences, capacité et règles de validation. Le chatbot ne modifie aucune donnée.</p><div style='max-height:230px;overflow:auto;margin-bottom:12px'>{history}</div><form method='post' action='{url_for('admin_agent_chat')}'><label>Question administrative<textarea name='question' maxlength='1000' required placeholder='Quelles urgences doivent être priorisées aujourd’hui ?'></textarea></label><button>Analyser le planning</button></form></section>"""
+    chat = f"""<section class='panel form' style='margin-top:20px'><h2>✦ Assistant multi-agents</h2><p class='muted'>Analyse des urgences, capacité et règles de validation. Le chatbot ne modifie aucune donnée.</p><div style='max-height:230px;overflow:auto;margin-bottom:12px'>{history}</div><form method='post' action='{url_for('admin_agent_chat')}'><input type='hidden' name='_csrf' value='{csrf_token()}'><label>Question administrative<textarea name='question' maxlength='1000' required placeholder='Quelles urgences doivent être priorisées aujourd’hui ?'></textarea></label><button>Analyser le planning</button></form></section>"""
     return render("Administration", "Pilotez les comptes, médecins, patients et rendez-vous.", f"<section class='stats'>{cards}</section><section class='two'>{form}<section class='panel'><h2>Demandes d’inscription</h2><p class='muted'>{pending_count} demande(s) de médecins en attente de validation.</p><p><a class='primary' href='{url_for('admin_requests')}'>Examiner les demandes</a></p></section></section>{chat}")
 
 @app.post("/admin/agent-chat")
 @roles("admin")
 def admin_agent_chat():
     question = request.form.get("question", "").strip()
-    if not question:
+    if not question or len(question)>1000:
         flash("Écrivez une question pour l’assistant.", "error")
         return redirect(url_for("admin"))
     answer, error = ask_admin_agent(question)
@@ -443,51 +452,97 @@ def admin_patients():
 def doctor_dashboard():
     doctor = db().execute("SELECT * FROM doctors WHERE user_id=?", (user()["id"],)).fetchone()
     if request.method == "POST":
-        db().execute("UPDATE doctors SET starts=?, ends=? WHERE id=?", (request.form["starts"], request.form["ends"], doctor["id"])); db().commit(); flash("Vos horaires sont enregistrés."); return redirect(url_for("doctor_dashboard"))
-    appointments = db().execute("SELECT a.*,p.name patient,p.phone,p.note FROM appointments a JOIN patients p ON p.id=a.patient_id WHERE a.doctor_id=? ORDER BY a.starts_at", (doctor["id"],)).fetchall()
+        starts,ends=request.form.get("starts",""),request.form.get("ends","")
+        try:
+            validate_hours(starts,ends)
+            db().execute("BEGIN IMMEDIATE")
+            blocked=db().execute("SELECT 1 FROM appointments WHERE doctor_id=? AND status='confirme' AND datetime(starts_at)>=datetime('now','localtime') AND (time(starts_at)<time(?) OR time(datetime(starts_at,'+'||duration||' minutes'))>time(?))",(doctor["id"],starts,ends)).fetchone()
+            if blocked: raise ValueError("Ces horaires excluent une consultation confirmée. Contactez le secrétariat.")
+            db().execute("UPDATE doctors SET starts=?,ends=? WHERE id=?",(starts,ends,doctor["id"]))
+            db().commit(); flash("Vos horaires sont enregistrés.")
+        except (ValueError,sqlite3.Error) as e:
+            db().rollback(); flash(str(e) if isinstance(e,ValueError) else "Modification impossible.","error")
+        return redirect(url_for("doctor_dashboard"))
+    appointments = db().execute("SELECT a.*,p.name patient,p.phone,p.note FROM appointments a JOIN patients p ON p.id=a.patient_id WHERE a.doctor_id=? AND a.status='confirme' ORDER BY a.starts_at", (doctor["id"],)).fetchall()
     rows = "".join(f"<tr><td>{a['starts_at'].replace('T',' · ')}</td><td>{escape(a['patient'])}<br><small>{escape(a['phone'])}</small></td><td>{escape(a['reason'] or '—')}</td><td><span class='badge'>{escape(a['priority'])}</span></td></tr>" for a in appointments)
-    form = f"<section class='panel form'><h2>Mes horaires</h2><form method='post'><label>Début<input type='time' name='starts' value='{escape(doctor['starts'])}'></label><label>Fin<input type='time' name='ends' value='{escape(doctor['ends'])}'></label><button>Mettre à jour</button></form></section>"
+    form = f"<section class='panel form'><h2>Mes horaires</h2><form method='post'><input type='hidden' name='_csrf' value='{csrf_token()}'><label>Début<input type='time' name='starts' value='{escape(doctor['starts'])}'></label><label>Fin<input type='time' name='ends' value='{escape(doctor['ends'])}'></label><button>Mettre à jour</button></form></section>"
     return render("Mon agenda", f"{doctor['specialty']} · Organisez vos disponibilités et consultez vos patients.", f"<section class='two'>{form}<section class='panel table'><h2>Mes consultations</h2><table><thead><tr><th>Créneau</th><th>Patient</th><th>Motif</th><th>Priorité</th></tr></thead><tbody>{rows or '<tr><td colspan=4>Aucun rendez-vous.</td></tr>'}</tbody></table></section></section>")
 
 @app.get("/doctor/patients")
 @roles("doctor")
 def doctor_patients():
     doctor = db().execute("SELECT id FROM doctors WHERE user_id=?", (user()["id"],)).fetchone()
-    patients = db().execute("SELECT DISTINCT p.* FROM patients p JOIN appointments a ON a.patient_id=p.id WHERE a.doctor_id=? ORDER BY p.name", (doctor["id"],)).fetchall()
+    patients = db().execute("SELECT DISTINCT p.* FROM patients p JOIN appointments a ON a.patient_id=p.id WHERE a.doctor_id=? AND a.status='confirme' ORDER BY p.name", (doctor["id"],)).fetchall()
     rows = "".join(f"<tr><td>{escape(p['name'])}</td><td>{escape(p['phone'])}</td><td>{escape(p['note'] or '—')}</td></tr>" for p in patients)
     return render("Mes patients", "Patients ayant un rendez-vous dans votre agenda.", f"<section class='panel table'><table><thead><tr><th>Patient</th><th>Téléphone</th><th>Remarque</th></tr></thead><tbody>{rows or '<tr><td colspan=3>Aucun patient.</td></tr>'}</tbody></table></section>")
 
 @app.get("/patient")
 @roles("patient")
 def patient_dashboard():
-    patient = db().execute("SELECT * FROM patients WHERE user_id=?", (user()["id"],)).fetchone()
-    appointments = db().execute("SELECT a.*,d.name doctor,d.specialty FROM appointments a JOIN doctors d ON d.id=a.doctor_id WHERE a.patient_id=? ORDER BY a.starts_at", (patient["id"],)).fetchall()
-    rows = "".join(f"<tr><td>{a['starts_at'].replace('T',' · ')}</td><td>{escape(a['doctor'])}</td><td>{escape(a['specialty'])}</td><td><span class='badge'>{escape(a['status'])}</span></td></tr>" for a in appointments)
-    return render("Mes rendez-vous", "Consultez vos demandes et prenez un nouveau rendez-vous.", f"<div style='margin-bottom:18px'><a class='primary' href='{url_for('book')}'>Prendre rendez-vous</a></div><section class='panel table'><table><thead><tr><th>Créneau</th><th>Médecin</th><th>Spécialité</th><th>État</th></tr></thead><tbody>{rows or '<tr><td colspan=4>Aucun rendez-vous à venir.</td></tr>'}</tbody></table></section>")
+    appointments=db().execute("""SELECT a.*,d.name AS doctor FROM appointments a
+      JOIN patients p ON p.id=a.patient_id LEFT JOIN doctors d ON d.id=a.doctor_id
+      WHERE p.user_id=? ORDER BY a.id DESC""",(user()["id"],)).fetchall()
+    return render("Mes rendez-vous","Suivez vos demandes et les décisions du secrétariat.",
+        render_template("patient_requests.html",appointments=appointments,statuses=STATUSES))
 
-@app.route("/patient/book", methods=["GET", "POST"])
+@app.route("/patient/book",methods=["GET","POST"])
 @roles("patient")
 def book():
-    patient = db().execute("SELECT * FROM patients WHERE user_id=?", (user()["id"],)).fetchone()
-    doctors = db().execute("SELECT * FROM doctors ORDER BY specialty,name").fetchall()
-    if request.method == "POST":
-        doctor_id = request.form.get("doctor_id", type=int)
-        try: start = datetime.fromisoformat(request.form["starts_at"])
-        except ValueError: flash("Date ou heure invalide.", "error"); return redirect(url_for("book"))
-        doctor = db().execute("SELECT * FROM doctors WHERE id=?", (doctor_id,)).fetchone()
-        if not doctor: flash("Médecin introuvable.", "error")
-        else:
-            start_limit = datetime.combine(start.date(), datetime.strptime(doctor["starts"], "%H:%M").time()); end_limit = datetime.combine(start.date(), datetime.strptime(doctor["ends"], "%H:%M").time())
-            conflict = db().execute("SELECT 1 FROM appointments WHERE status='Confirmé' AND (doctor_id=? OR patient_id=?) AND starts_at=?", (doctor_id, patient["id"], start.isoformat(timespec="minutes"))).fetchone()
-            if start < start_limit or start + timedelta(minutes=30) > end_limit: flash("Ce créneau est hors des horaires du médecin.", "error")
-            elif conflict: flash("Ce créneau est déjà occupé.", "error")
-            else: db().execute("INSERT INTO appointments(doctor_id,patient_id,starts_at,duration,priority,reason) VALUES(?,?,?,?,?,?)", (doctor_id,patient["id"],start.isoformat(timespec="minutes"),30,"Normale",request.form.get("reason", "").strip())); db().commit(); flash("Votre rendez-vous est confirmé."); return redirect(url_for("patient_dashboard"))
-    options = "".join(f"<option value='{d['id']}'>{escape(d['name'])} — {escape(d['specialty'])} ({escape(d['starts'])}–{escape(d['ends'])})</option>" for d in doctors)
-    form = f"<section class='panel form' style='max-width:650px'><h2>Nouvelle demande</h2><p class='muted'>Choisissez un médecin et un créneau compris dans ses horaires.</p><form method='post'><label>Médecin disponible<select name='doctor_id' required><option value=''>Sélectionner…</option>{options}</select></label><label>Date et heure<input name='starts_at' type='datetime-local' required></label><label>Motif de consultation<textarea name='reason' required></textarea></label><button>Confirmer le rendez-vous</button></form></section>"
-    return render("Prendre rendez-vous", "Sélectionnez un médecin disponible selon vos besoins.", form)
+    patient=db().execute("SELECT id FROM patients WHERE user_id=?",(user()["id"],)).fetchone()
+    specialties=db().execute("SELECT DISTINCT specialty FROM doctors ORDER BY specialty").fetchall()
+    if request.method=="POST":
+        try:
+            create_request(db(),patient["id"],request.form.get("specialty",""),request.form.get("available_from",""),request.form.get("available_until",""),request.form.get("reason","").strip())
+            db().commit(); flash("Votre demande a été transmise au secrétariat.")
+            return redirect(url_for("patient_dashboard"))
+        except (ValueError,sqlite3.Error) as e:
+            db().rollback(); flash(str(e) if isinstance(e,ValueError) else "Impossible d’envoyer la demande.","error")
+    return render("Demander un rendez-vous","Indiquez votre spécialité et votre plage de disponibilité.",
+        render_template("patient_request_form.html",specialties=specialties))
+
+@app.route("/admin/secretaries",methods=["GET","POST"])
+@roles("admin")
+def admin_secretaries():
+    if request.method=="POST":
+        name,username=(request.form.get(k,"").strip() for k in ("name","username"))
+        password=request.form.get("password","")
+        try:
+            validate_account(name,username,password)
+            db().execute("BEGIN IMMEDIATE")
+            if username_taken(username): raise ValueError("Cet identifiant est déjà utilisé.")
+            db().execute("INSERT INTO users(username,full_name,password_hash,role) VALUES(?,?,?,'secretaire')",(username,name,generate_password_hash(password)))
+            db().commit(); flash("Compte secrétaire créé.")
+        except (ValueError,sqlite3.Error) as e:
+            db().rollback(); flash(str(e) if isinstance(e,ValueError) else "Création impossible.","error")
+        return redirect(url_for("admin_secretaries"))
+    records=db().execute("SELECT username,full_name FROM users WHERE role='secretaire' ORDER BY full_name").fetchall()
+    return render("Secrétaires","Créez et consultez les comptes du secrétariat.",render_template("admin_secretaries.html",records=records))
+
+@app.get("/secretary")
+@roles("secretaire")
+def secretary_dashboard():
+    status=request.args.get("status","en_attente")
+    if status not in (*STATUSES,"all"): status="en_attente"
+    records=db().execute("""SELECT a.*,p.name AS patient,d.name AS doctor FROM appointments a JOIN patients p ON p.id=a.patient_id
+        LEFT JOIN doctors d ON d.id=a.doctor_id WHERE (?='all' OR a.status=?)
+        ORDER BY CASE a.priority WHEN 'Urgente' THEN 0 WHEN 'Haute' THEN 1 ELSE 2 END,a.id DESC""",(status,status)).fetchall()
+    doctors=db().execute("SELECT id,name,specialty FROM doctors ORDER BY name").fetchall()
+    counts={row["status"]:row["n"] for row in db().execute("SELECT status,count(*) n FROM appointments GROUP BY status")}
+    suggestions={row["id"]:free_slots(db(),row) for row in records if row["status"]=="en_attente"}
+    return render("Secrétariat","Traitez les demandes et gérez le planning.",render_template("secretary_dashboard.html",records=records,doctors=doctors,statuses=STATUSES,priorities=PRIORITIES,counts=counts,status=status,suggestions=suggestions))
+
+@app.post("/secretary/appointments/<int:appointment_id>/<action>")
+@roles("secretaire")
+def secretary_decision(appointment_id,action):
+    try:
+        decide(db(),appointment_id,user()["id"],action,request.form.get("doctor_id",type=int),request.form.get("starts_at"),request.form.get("priority","Normale"),request.form.get("note","").strip())
+        flash({"confirm":"Rendez-vous confirmé.","modify":"Rendez-vous modifié.","reject":"Demande refusée.","cancel":"Rendez-vous annulé.","priority":"Priorité administrative enregistrée."}[action])
+    except (ValueError,sqlite3.Error) as e:
+        flash(str(e) if isinstance(e,ValueError) else ("Ce créneau chevauche un rendez-vous confirmé." if "appointment_overlap" in str(e) else "Opération indisponible, réessayez."),"error")
+    return redirect(url_for("secretary_dashboard",status="all"))
 
 @app.route("/assistant", methods=["GET", "POST"])
-@roles("patient", "doctor")
+@roles("patient", "doctor", "secretaire")
 def personal_assistant():
     current = user()
     account_id, role = current["id"], current["role"]
